@@ -51,6 +51,10 @@ export const getLanguageFromExtension = (extension: string): string => {
   return langMap[extension] || 'plaintext';
 };
 
+export const getLanguageFromFileName = (fileName: string): string => {
+  return getLanguageFromExtension(getFileExtension(fileName));
+};
+
 export const flattenFileSystem = (items: { [key: string]: FileSystemItem }, prefix: string = ''): { [key: string]: FileItem } => {
   const result: { [key: string]: FileItem } = {};
   
@@ -68,15 +72,23 @@ export const flattenFileSystem = (items: { [key: string]: FileSystemItem }, pref
 };
 
 export const findItemByPath = (items: { [key: string]: FileSystemItem }, path: string): FileSystemItem | null => {
-  const parts = path.split('/');
-  let current: any = items;
-  
-  for (const part of parts) {
-    if (!current[part]) return null;
-    current = current[part].type === 'folder' ? current[part].children : current[part];
+  const parts = path.split('/').filter(Boolean);
+  let currentMap: { [key: string]: FileSystemItem } = items;
+  let found: FileSystemItem | null = null;
+
+  for (let i = 0; i < parts.length; i++) {
+    const item: FileSystemItem | undefined = currentMap[parts[i]];
+    if (!item) return null;
+    if (i === parts.length - 1) {
+      found = item;
+    } else if (item.type === 'folder') {
+      currentMap = item.children;
+    } else {
+      return null;
+    }
   }
-  
-  return current;
+
+  return found;
 };
 
 export const downloadFile = (fileName: string, content: string) => {
@@ -94,13 +106,15 @@ export const downloadFile = (fileName: string, content: string) => {
 export const downloadFolder = (folderName: string, items: { [key: string]: FileSystemItem }) => {
   const zip = new JSZip();
   
-  const addToZip = (items: { [key: string]: FileSystemItem }, folder: any) => {
-    Object.entries(items).forEach(([name, item]) => {
+  const addToZip = (entries: { [key: string]: FileSystemItem }, folder: JSZip) => {
+    Object.entries(entries).forEach(([name, item]) => {
       if (item.type === 'file') {
         folder.file(name, item.content);
       } else if (item.type === 'folder') {
         const subFolder = folder.folder(name);
-        addToZip(item.children, subFolder);
+        if (subFolder) {
+          addToZip(item.children, subFolder);
+        }
       }
     });
   };

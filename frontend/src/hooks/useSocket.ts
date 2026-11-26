@@ -9,7 +9,12 @@ interface UseSocketReturn {
 
 // ⭐ Only this change: automatic local/prod URL selection
 const getServerUrl = () => {
-  return window.location.hostname === 'localhost'
+  if (import.meta.env.VITE_SOCKET_URL) {
+    return import.meta.env.VITE_SOCKET_URL;
+  }
+  const isLocalHost =
+    window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1';
+  return isLocalHost
     ? 'http://localhost:3001'
     : 'https://codesync-bgac.onrender.com';
 };

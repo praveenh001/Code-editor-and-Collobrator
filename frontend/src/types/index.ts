@@ -48,3 +48,30 @@ export const SUPPORTED_LANGUAGES = {
 } as const;
 
 export type LanguageKey = keyof typeof SUPPORTED_LANGUAGES;
+
+export interface PendingJoin {
+  id: string;
+  name: string;
+  requestedAt: string;
+}
+
+export type FileOperationType =
+  | 'create-file'
+  | 'create-folder'
+  | 'rename-item'
+  | 'delete-item';
+
+export interface Proposal {
+  id: string;
+  kind?: 'edit' | 'file-op';
+  fromId: string;
+  fromName: string;
+  fileName: string;
+  content?: string;      // the proposed full file content (or initial content / deleted preview)
+  baseContent?: string;  // shared file content at the time of submission
+  operation?: FileOperationType;
+  oldPath?: string;
+  newPath?: string;
+  itemType?: 'file' | 'folder';
+  createdAt: string;
+}

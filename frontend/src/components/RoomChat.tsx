@@ -45,9 +45,11 @@ const RoomChat: React.FC<RoomChatProps> = ({ messages, onSendMessage, currentUse
     return colors[index % colors.length];
   };
 
-  const formatTime = (time: any) => {
+  const formatTime = (time: string | Date) => {
     const date = time instanceof Date ? time : new Date(time);
-    return date.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+    return Number.isNaN(date.getTime())
+      ? ''
+      : date.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
   };
 
   return (

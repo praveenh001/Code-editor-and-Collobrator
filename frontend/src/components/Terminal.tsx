@@ -1,6 +1,6 @@
 import React, { useRef, useEffect } from 'react';
 import { Terminal as TerminalIcon, Play, Loader, Download, Trash2 } from 'lucide-react';
-import { SUPPORTED_LANGUAGES, LanguageKey } from '../types';
+import { SUPPORTED_LANGUAGES, LanguageKey, FileItem } from '../types';
 import { getFileExtension, getLanguageFromExtension } from '../utils/fileSystem';
 
 interface TerminalProps {
@@ -8,7 +8,7 @@ interface TerminalProps {
   isExecuting: boolean;
   onExecute: (code: string, language: string) => void;
   currentFile: string | null;
-  files: { [key: string]: any };
+  files: { [key: string]: FileItem };
   onClear?: () => void;
 }
 
@@ -140,10 +140,8 @@ const Terminal: React.FC<TerminalProps> = ({
       {/* Terminal Output */}
       <div 
         ref={outputRef}
-        className="flex-1 p-4 overflow-y-auto whitespace-pre-wrap text-sm leading-relaxed"
+        className="flex-1 p-4 overflow-y-auto whitespace-pre-wrap text-sm leading-relaxed min-h-0"
         style={{
-          minHeight: '120px',
-          maxHeight: '300px',
           scrollbarWidth: 'thin', // For Firefox
         }}
       >
@@ -154,7 +152,7 @@ const Terminal: React.FC<TerminalProps> = ({
               <p className="font-semibold mb-2">Supported languages for execution:</p>
               <div className="grid grid-cols-2 gap-1">
                 {Object.entries(SUPPORTED_LANGUAGES)
-                  .filter(([_, lang]) => lang.runner !== null)
+                  .filter(([, lang]) => lang.runner !== null)
                   .map(([key, lang]) => (
                     <div key={key} className="flex items-center gap-1">
                       <span className="w-1 h-1 bg-green-400 rounded-full"></span>

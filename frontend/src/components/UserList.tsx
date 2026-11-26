@@ -1,5 +1,6 @@
 import React from 'react';
-import { Users, User, Crown, UserMinus } from 'lucide-react';
+import { Users, User, Crown, UserMinus, Check, X, Clock } from 'lucide-react';
+import { PendingJoin } from '../types';
 
 interface UserData {
   id: string;
@@ -12,9 +13,18 @@ interface UserListProps {
   currentUserId: string;
   hostId: string;
   onKickUser?: (userId: string) => void;
+  pendingJoins?: PendingJoin[];
+  onReviewJoin?: (userId: string, approved: boolean) => void;
 }
 
-const UserList: React.FC<UserListProps> = ({ users, currentUserId, hostId, onKickUser }) => {
+const UserList: React.FC<UserListProps> = ({
+  users,
+  currentUserId,
+  hostId,
+  onKickUser,
+  pendingJoins = [],
+  onReviewJoin,
+}) => {
   const getRandomColor = (userId: string): string => {
     const colors = [
       'bg-blue-500',
@@ -40,9 +50,10 @@ const UserList: React.FC<UserListProps> = ({ users, currentUserId, hostId, onKic
       .substring(0, 2);
   };
 
-  const formatJoinTime = (joinedAt: any) => {
+  const formatJoinTime = (joinedAt?: Date | string) => {
+    if (!joinedAt) return 'Just now';
     const date = joinedAt instanceof Date ? joinedAt : new Date(joinedAt);
-    return date.toLocaleString();
+    return Number.isNaN(date.getTime()) ? 'Just now' : date.toLocaleString();
   };
 
   return (
@@ -58,6 +69,41 @@ const UserList: React.FC<UserListProps> = ({ users, currentUserId, hostId, onKic
           {hostId ? 'Host highlighted' : ''}
         </div>
       </div>
+
+      {hostId === currentUserId && pendingJoins.length > 0 && onReviewJoin && (
+        <div className="mb-4 p-2.5 rounded-lg bg-amber-500/10 border border-amber-500/30 space-y-2">
+          <div className="flex items-center gap-1.5 text-xs font-semibold text-amber-300">
+            <Clock className="w-3.5 h-3.5" />
+            Join Requests ({pendingJoins.length})
+          </div>
+          {pendingJoins.map((req) => (
+            <div
+              key={req.id}
+              className="flex items-center justify-between gap-2 bg-gray-800/80 px-2.5 py-1.5 rounded"
+            >
+              <span className="text-xs font-medium text-gray-100 truncate">
+                {req.name}
+              </span>
+              <div className="flex items-center gap-1 shrink-0">
+                <button
+                  onClick={() => onReviewJoin(req.id, true)}
+                  className="p-1 bg-green-600 hover:bg-green-700 text-white rounded"
+                  title={`Approve ${req.name}`}
+                >
+                  <Check className="w-3.5 h-3.5" />
+                </button>
+                <button
+                  onClick={() => onReviewJoin(req.id, false)}
+                  className="p-1 bg-red-600 hover:bg-red-700 text-white rounded"
+                  title={`Decline ${req.name}`}
+                >
+                  <X className="w-3.5 h-3.5" />
+                </button>
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
 
       <div className="space-y-2">
         {users.map((user) => (
@@ -85,10 +131,9 @@ const UserList: React.FC<UserListProps> = ({ users, currentUserId, hostId, onKic
                 </span>
 
                 {user.id === hostId && (
-                  <Crown
-                    className="w-3 h-3 text-yellow-500"
-                    title="Host / Room Creator"
-                  />
+                  <span title="Host / Room Creator" className="inline-flex">
+                    <Crown className="w-3 h-3 text-yellow-500" />
+                  </span>
                 )}
               </div>
 

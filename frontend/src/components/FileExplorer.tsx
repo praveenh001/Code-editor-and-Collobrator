@@ -1,6 +1,6 @@
 // FileExplorer.tsx
 
-import React, { useState } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import {
   File,
   Folder,
@@ -15,7 +15,7 @@ import {
   ChevronRight,
   ChevronDown
 } from 'lucide-react';
-import { FileSystemItem } from '../types'; // ✅ Removed unused FileItem, FolderItem
+import { FileSystemItem } from '../types';
 import { downloadFile, downloadFolder, getFileExtension } from '../utils/fileSystem';
 
 interface FileExplorerProps {
@@ -27,7 +27,8 @@ interface FileExplorerProps {
   onItemDelete: (path: string) => void;
   onItemRename: (oldPath: string, newName: string) => void;
   onFolderToggle: (path: string) => void;
-  onOpenFolder: () => void;
+  onOpenFolder?: () => void;
+  requiresApproval?: boolean;
 }
 
 const FileExplorer: React.FC<FileExplorerProps> = ({
@@ -39,18 +40,31 @@ const FileExplorer: React.FC<FileExplorerProps> = ({
   onItemDelete,
   onItemRename,
   onFolderToggle,
-  onOpenFolder
+  requiresApproval = false,
 }) => {
   const [showCreateInput, setShowCreateInput] = useState<{ type: 'file' | 'folder', path: string } | null>(null);
   const [newItemName, setNewItemName] = useState('');
   const [editingItem, setEditingItem] = useState<string | null>(null);
   const [editItemName, setEditItemName] = useState('');
   const [showMenu, setShowMenu] = useState<string | null>(null);
+  const cancelRenameRef = useRef(false);
+  const explorerRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!showMenu) return;
+    const handleClickOutside = (e: MouseEvent) => {
+      const target = e.target as HTMLElement | null;
+      if (!target?.closest('[data-explorer-menu]')) {
+        setShowMenu(null);
+      }
+    };
+    document.addEventListener('mousedown', handleClickOutside);
+    return () => document.removeEventListener('mousedown', handleClickOutside);
+  }, [showMenu]);
 
   const handleCreateItem = () => {
     if (!showCreateInput || !newItemName.trim()) return;
 
-    // ❌ Removed unused variable 'fullPath'
     if (showCreateInput.type === 'file') {
       onFileCreate(showCreateInput.path, newItemName.trim());
     } else {
@@ -61,8 +75,12 @@ const FileExplorer: React.FC<FileExplorerProps> = ({
     setShowCreateInput(null);
   };
 
-  const handleRenameItem = (itemPath: string) => { // ✅ renamed 'path' → 'itemPath' to avoid shadowing
-    if (editItemName.trim() && editItemName !== itemPath.split('/').pop()) {
+  const handleRenameItem = (itemPath: string) => {
+    if (cancelRenameRef.current) {
+      cancelRenameRef.current = false;
+      return;
+    }
+    if (editItemName.trim() && editItemName.trim() !== itemPath.split('/').pop()) {
       onItemRename(itemPath, editItemName.trim());
     }
     setEditingItem(null);
@@ -70,12 +88,13 @@ const FileExplorer: React.FC<FileExplorerProps> = ({
   };
 
   const startRename = (itemPath: string) => {
+    cancelRenameRef.current = false;
     setEditingItem(itemPath);
     setEditItemName(itemPath.split('/').pop() || '');
     setShowMenu(null);
   };
 
-  const handleDownload = (itemPath: string, item: FileSystemItem) => {
+  const handleDownload = (item: FileSystemItem) => {
     if (item.type === 'file') {
       downloadFile(item.name, item.content);
     } else {
@@ -121,7 +140,7 @@ const FileExplorer: React.FC<FileExplorerProps> = ({
     const paddingLeft = depth * 16 + 8;
 
     return (
-      <div key={itemPath}>
+      <div key={itemPath} className="relative">
         <div
           className={`flex items-center justify-between py-1 px-2 rounded cursor-pointer transition-colors group ${isSelected && item.type === 'file'
               ? 'bg-blue-600 text-white'
@@ -168,10 +187,12 @@ const FileExplorer: React.FC<FileExplorerProps> = ({
                 type="text"
                 value={editItemName}
                 onChange={(e) => setEditItemName(e.target.value)}
+                onClick={(e) => e.stopPropagation()}
                 className="flex-1 px-1 text-xs bg-gray-800 border border-gray-600 rounded focus:outline-none focus:border-blue-500"
-                onKeyPress={(e) => {
+                onKeyDown={(e) => {
                   if (e.key === 'Enter') handleRenameItem(itemPath);
                   if (e.key === 'Escape') {
+                    cancelRenameRef.current = true;
                     setEditingItem(null);
                     setEditItemName('');
                   }
@@ -185,6 +206,7 @@ const FileExplorer: React.FC<FileExplorerProps> = ({
           </div>
 
           <button
+            data-explorer-menu
             onClick={(e) => {
               e.stopPropagation();
               setShowMenu(showMenu === itemPath ? null : itemPath);
@@ -196,7 +218,10 @@ const FileExplorer: React.FC<FileExplorerProps> = ({
         </div>
 
         {showMenu === itemPath && (
-          <div className="absolute right-2 bg-gray-800 border border-gray-600 rounded shadow-lg py-1 z-20 min-w-32">
+          <div
+            data-explorer-menu
+            className="absolute right-2 top-7 bg-gray-800 border border-gray-600 rounded shadow-lg py-1 z-20 min-w-32"
+          >
             <button
               onClick={(e) => {
                 e.stopPropagation();
@@ -210,7 +235,7 @@ const FileExplorer: React.FC<FileExplorerProps> = ({
             <button
               onClick={(e) => {
                 e.stopPropagation();
-                handleDownload(itemPath, item);
+                handleDownload(item);
               }}
               className="w-full px-3 py-1 text-left text-sm hover:bg-gray-700 flex items-center gap-2"
             >
@@ -246,7 +271,10 @@ const FileExplorer: React.FC<FileExplorerProps> = ({
             <button
               onClick={(e) => {
                 e.stopPropagation();
-                if (confirm(`Are you sure you want to delete "${name}"?`)) {
+                const promptText = requiresApproval
+                  ? `Request host approval to delete "${name}"?`
+                  : `Are you sure you want to delete "${name}"?`;
+                if (confirm(promptText)) {
                   onItemDelete(itemPath);
                 }
                 setShowMenu(null);
@@ -254,7 +282,7 @@ const FileExplorer: React.FC<FileExplorerProps> = ({
               className="w-full px-3 py-1 text-left text-sm hover:bg-gray-700 text-red-400 flex items-center gap-2"
             >
               <Trash2 className="w-3 h-3" />
-              Delete
+              {requiresApproval ? 'Request Delete' : 'Delete'}
             </button>
           </div>
         )}
@@ -271,36 +299,35 @@ const FileExplorer: React.FC<FileExplorerProps> = ({
   };
 
   return (
-    <div className="h-full bg-gray-900 text-white p-4 border-r border-gray-700 relative">
-      <div className="flex items-center justify-between mb-4">
+    <div ref={explorerRef} className="h-full bg-gray-900 text-white p-4 border-r border-gray-700 flex flex-col overflow-hidden">
+      <div className="flex items-center justify-between mb-3 shrink-0">
         <h3 className="text-sm font-semibold text-gray-200">Explorer</h3>
         <div className="flex gap-1">
           <button
             onClick={() => setShowCreateInput({ type: 'file', path: '' })}
             className="p-1 hover:bg-gray-700 rounded transition-colors"
-            title="Create new file"
+            title={requiresApproval ? 'Request new file (host approval)' : 'Create new file'}
           >
             <Plus className="w-4 h-4" />
           </button>
           <button
             onClick={() => setShowCreateInput({ type: 'folder', path: '' })}
             className="p-1 hover:bg-gray-700 rounded transition-colors"
-            title="Create new folder"
+            title={requiresApproval ? 'Request new folder (host approval)' : 'Create new folder'}
           >
             <FolderPlus className="w-4 h-4" />
           </button>
-          {/* <button
-            onClick={onOpenFolder}
-            className="p-1 hover:bg-gray-700 rounded transition-colors"
-            title="Open local folder"
-          >
-            <FolderOpen className="w-4 h-4" />
-          </button> */}
         </div>
       </div>
 
+      {requiresApproval && (
+        <div className="mb-3 px-2 py-1.5 bg-orange-500/10 border border-orange-500/30 rounded text-[11px] text-orange-300 shrink-0">
+          File actions are sent to the host for approval.
+        </div>
+      )}
+
       {showCreateInput && (
-        <div className="mb-3 p-2 bg-gray-800 rounded">
+        <div className="mb-3 p-2 bg-gray-800 rounded shrink-0">
           <div className="text-xs text-gray-400 mb-1">
             Create new {showCreateInput.type} {showCreateInput.path && `in ${showCreateInput.path}`}
           </div>
@@ -310,7 +337,7 @@ const FileExplorer: React.FC<FileExplorerProps> = ({
             onChange={(e) => setNewItemName(e.target.value)}
             placeholder={`Enter ${showCreateInput.type} name...`}
             className="w-full px-2 py-1 text-xs bg-gray-700 border border-gray-600 rounded focus:outline-none focus:border-blue-500"
-            onKeyPress={(e) => {
+            onKeyDown={(e) => {
               if (e.key === 'Enter') handleCreateItem();
               if (e.key === 'Escape') {
                 setShowCreateInput(null);
@@ -339,22 +366,22 @@ const FileExplorer: React.FC<FileExplorerProps> = ({
         </div>
       )}
 
-      <div className="space-y-1 overflow-y-auto">
+      <div className="flex-1 space-y-1 overflow-y-auto min-h-0">
         {Object.entries(items).map(([name, item]) =>
           renderItem(name, item, name)
         )}
+
+        {Object.keys(items).length === 0 && !showCreateInput && (
+          <div className="text-center text-gray-500 mt-8">
+            <FileText className="w-8 h-8 mx-auto mb-2 opacity-50" />
+            <p className="text-xs">No files yet</p>
+            <p className="text-xs">Click + to create one</p>
+          </div>
+        )}
       </div>
 
-      {Object.keys(items).length === 0 && !showCreateInput && (
-        <div className="text-center text-gray-500 mt-8">
-          <FileText className="w-8 h-8 mx-auto mb-2 opacity-50" />
-          <p className="text-xs">No files yet</p>
-          <p className="text-xs">Click + to create one</p>
-        </div>
-      )}
-
       {/* Room Features Section */}
-      <div className="mt-6 p-3 bg-gray-800 rounded-lg absolute bottom-4 left-4 right-4">
+      <div className="mt-4 p-3 bg-gray-800 rounded-lg shrink-0">
         <h4 className="text-xs font-semibold text-gray-300 mb-2">Room Features</h4>
         <div className="text-xs text-gray-400 space-y-1">
           <p>✨ Real-time collaboration</p>

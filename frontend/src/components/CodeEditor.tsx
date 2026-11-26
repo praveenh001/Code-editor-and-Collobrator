@@ -1,5 +1,14 @@
 import React, { useEffect, useRef, useMemo } from 'react';
-import Editor from '@monaco-editor/react';
+import Editor, { OnMount } from '@monaco-editor/react';
+import { getLanguageFromFileName } from '../utils/fileSystem';
+
+type MonacoEditorInstance = Parameters<OnMount>[0];
+type MonacoInstance = Parameters<OnMount>[1];
+
+export interface CursorPosition {
+  lineNumber: number;
+  column: number;
+}
 
 const getColorFromUsername = (username: string): string => {
   let hash = 0;
@@ -20,15 +29,22 @@ const getColorFromUsername = (username: string): string => {
   return colors[index];
 };
 
+const escapeCssContent = (value: string): string =>
+  value
+    .replace(/\\/g, '\\\\')
+    .replace(/"/g, '\\"')
+    .replace(/</g, '\\3c ')
+    .replace(/[\r\n]/g, ' ');
+
 interface CodeEditorProps {
   fileName: string;
   content: string;
-  language: string;
+  language?: string;
   onChange: (value: string) => void;
-  onCursorChange?: (position: any) => void;
+  onCursorChange?: (position: CursorPosition) => void;
   theme?: string;
   remoteCursors?: {
-    [userId: string]: { userName: string; position: { lineNumber: number; column: number }; fileName: string };
+    [userId: string]: { userName: string; position: CursorPosition; fileName: string };
   };
 }
 
@@ -41,24 +57,24 @@ const CodeEditor: React.FC<CodeEditorProps> = ({
   theme = 'vs-dark',
   remoteCursors
 }) => {
-  const editorRef = useRef<any>(null);
-  const monacoRef = useRef<any>(null);
+  const editorRef = useRef<MonacoEditorInstance | null>(null);
+  const monacoRef = useRef<MonacoInstance | null>(null);
   const decorationsRef = useRef<{ [userId: string]: string[] }>({});
+  const onCursorChangeRef = useRef(onCursorChange);
+  onCursorChangeRef.current = onCursorChange;
 
-  const handleEditorDidMount = (editor: any, monaco: any) => {
+  const handleEditorDidMount: OnMount = (editor, monaco) => {
     editorRef.current = editor;
     monacoRef.current = monaco;
-    
-    // Listen for cursor position changes
-    editor.onDidChangeCursorPosition((e: any) => {
-      if (onCursorChange) {
-        onCursorChange({
-          lineNumber: e.position.lineNumber,
-          column: e.position.column
-        });
-      }
+
+    // Listen for cursor position changes via ref so currentFile updates aren't stale
+    editor.onDidChangeCursorPosition((e) => {
+      onCursorChangeRef.current?.({
+        lineNumber: e.position.lineNumber,
+        column: e.position.column
+      });
     });
-    
+
     // Configure editor options
     editor.updateOptions({
       fontSize: 14,
@@ -83,7 +99,7 @@ const CodeEditor: React.FC<CodeEditorProps> = ({
     const monaco = monacoRef.current;
 
     const currentCursors = remoteCursors
-      ? Object.entries(remoteCursors).filter(([_, cursor]) => cursor.fileName === fileName)
+      ? Object.entries(remoteCursors).filter(([, cursor]) => cursor.fileName === fileName)
       : [];
 
     const activeUsers = new Set<string>();
@@ -97,8 +113,8 @@ const CodeEditor: React.FC<CodeEditorProps> = ({
       if (!model) return;
 
       const lineCount = model.getLineCount();
-      const maxLine = Math.min(lineNumber, lineCount);
-      const maxCol = Math.min(column, model.getLineMaxColumn(maxLine));
+      const maxLine = Math.max(1, Math.min(lineNumber, lineCount));
+      const maxCol = Math.max(1, Math.min(column, model.getLineMaxColumn(maxLine)));
 
       const newDecs = editor.deltaDecorations(prevDecs, [
         {
@@ -123,37 +139,12 @@ const CodeEditor: React.FC<CodeEditorProps> = ({
     return () => {
       if (editorRef.current) {
         Object.keys(decorationsRef.current).forEach((userId) => {
-          editorRef.current.deltaDecorations(decorationsRef.current[userId], []);
+          editorRef.current?.deltaDecorations(decorationsRef.current[userId], []);
         });
         decorationsRef.current = {};
       }
     };
   }, [remoteCursors, fileName]);
-
-  const getLanguageFromFileName = (fileName: string): string => {
-    const extension = fileName.split('.').pop()?.toLowerCase();
-    
-    switch (extension) {
-      case 'js':
-      case 'jsx':
-        return 'javascript';
-      case 'ts':
-      case 'tsx':
-        return 'typescript';
-      case 'py':
-        return 'python';
-      case 'html':
-        return 'html';
-      case 'css':
-        return 'css';
-      case 'json':
-        return 'json';
-      case 'md':
-        return 'markdown';
-      default:
-        return 'plaintext';
-    }
-  };
 
   const cursorStyles = useMemo(() => {
     return remoteCursors
@@ -161,12 +152,13 @@ const CodeEditor: React.FC<CodeEditorProps> = ({
           .map(([userId, cursor]) => {
             const className = `remote-cursor-${userId.replace(/[^a-zA-Z0-9-_]/g, '')}`;
             const color = getColorFromUsername(cursor.userName);
+            const safeLabel = escapeCssContent(cursor.userName);
             return `
               .${className} {
                 border-left-color: ${color} !important;
               }
               .${className}::after {
-                content: "${cursor.userName}";
+                content: "${safeLabel}";
                 position: absolute;
                 top: 19px;
                 left: 0;
@@ -194,7 +186,7 @@ const CodeEditor: React.FC<CodeEditorProps> = ({
       <style>{cursorStyles}</style>
       <Editor
         height="100%"
-        language={getLanguageFromFileName(fileName)}
+        language={language || getLanguageFromFileName(fileName)}
         value={content}
         theme={theme}
         onChange={handleEditorChange}
