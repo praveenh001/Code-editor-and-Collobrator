@@ -27,16 +27,16 @@ services:
         generateValue: true
       - key: SANDBOX_API_KEY
         fromService:
-          type: pserv
+          type: web
           name: codesync-sandbox
           envVarKey: SANDBOX_API_KEY
       - key: SANDBOX_SERVICE_URL
         fromService:
-          type: pserv
+          type: web
           name: codesync-sandbox
-          property: hostport
+          property: host
 
-  - type: pserv
+  - type: web
     name: codesync-sandbox
     runtime: docker
     rootDir: sandbox-service

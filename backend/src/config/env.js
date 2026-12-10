@@ -53,9 +53,9 @@ function parseEnv(rawEnv = process.env) {
   let sandboxUrl = data.SANDBOX_SERVICE_URL?.trim() || "";
   if (sandboxUrl) {
     try {
-      const normalized = /^[a-zA-Z][a-zA-Z0-9+.-]*:\/\//.test(sandboxUrl)
-        ? sandboxUrl
-        : `http://${sandboxUrl}`;
+      const hasScheme = /^[a-zA-Z][a-zA-Z0-9+.-]*:\/\//.test(sandboxUrl);
+      const defaultScheme = sandboxUrl.includes(".onrender.com") ? "https://" : "http://";
+      const normalized = hasScheme ? sandboxUrl : `${defaultScheme}${sandboxUrl}`;
       const u = new URL(normalized);
       if (u.protocol !== "http:" && u.protocol !== "https:") {
         throw new Error("Invalid protocol");

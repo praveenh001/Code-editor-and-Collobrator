@@ -865,13 +865,15 @@ function createCodeSyncApp(customConfig = {}) {
       });
 
       const safeOutput = sanitizeTerminalOutput(result.output || "");
-      const executorSocket = io.sockets.sockets.get(member.id);
-      if (executorSocket && executorSocket.roomId === roomId) {
-        executorSocket.to(roomId).emit("code-executed", {
-          output: safeOutput,
-          exitCode: result.exitCode,
-          executedBy: member.name,
-        });
+      if (result.status === 200) {
+        const executorSocket = io.sockets.sockets.get(member.id);
+        if (executorSocket && executorSocket.roomId === roomId) {
+          executorSocket.to(roomId).emit("code-executed", {
+            output: safeOutput,
+            exitCode: result.exitCode,
+            executedBy: member.name,
+          });
+        }
       }
 
       return res.status(result.status).json({
