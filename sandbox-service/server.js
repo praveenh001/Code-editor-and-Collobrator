@@ -154,6 +154,10 @@ function runSpawned(cmd, args, cwd, timeoutMs) {
   });
 }
 
+app.get("/", (_req, res) => {
+  res.json({ status: "ok" });
+});
+
 app.get("/health", (_req, res) => {
   res.json({ status: "ok" });
 });

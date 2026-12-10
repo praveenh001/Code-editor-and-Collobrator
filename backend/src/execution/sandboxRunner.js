@@ -322,7 +322,8 @@ class SandboxRunner {
 
   async executeRemote({ code, language }) {
     const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), EXECUTION_TIMEOUT_MS + 2000);
+    // Allow extra margin for remote container cold-start while keeping code timeout at 10s
+    const timer = setTimeout(() => controller.abort(), EXECUTION_TIMEOUT_MS + 35_000);
 
     try {
       const bodyStr = JSON.stringify({

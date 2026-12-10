@@ -66,8 +66,8 @@ function createCodeSyncApp(customConfig = {}) {
   const app = express();
   const server = http.createServer(app);
 
-  server.requestTimeout = 20_000;
-  server.headersTimeout = 10_000;
+  server.requestTimeout = 60_000;
+  server.headersTimeout = 15_000;
   server.keepAliveTimeout = cfg.isTest ? 100 : 65_000;
 
   app.disable("x-powered-by");

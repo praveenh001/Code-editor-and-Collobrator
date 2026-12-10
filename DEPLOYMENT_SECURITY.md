@@ -30,7 +30,12 @@ Application code cannot enforce platform-level infrastructure settings on its ow
 - **Health Check Path:** `/api/health`
 
 ### B. Sandbox Service (`codesync-sandbox`)
-- **Service Type:** **Private Service** (do NOT expose `codesync-sandbox` as a public Web Service).
+- **Service Type:** **Private Service** (`type: pserv` on paid Render plans, so it is unreachable from the public internet), OR on **Render Free Tier**, deploy as a **Web Service** with **Runtime: Docker**, **Root Directory:** `sandbox-service`, **Dockerfile Path:** `./Dockerfile`, **Health Check Path:** `/health`, and **Environment Variables:** `NODE_ENV=production` and a random `SANDBOX_API_KEY` ($\ge 32$ chars). Because `sandbox-service` verifies HMAC-SHA256 signatures on every `/execute` request, unauthenticated public requests are rejected with `401`/`403`.
+- Then on **`codesync-bgac`** (your backend service on Render), add these Environment Variables in Render Dashboard:
+  - `EXECUTION_MODE=remote`
+  - `SANDBOX_SERVICE_URL=https://<your-sandbox-service>.onrender.com` (or internal `hostport` if using Private Service)
+  - `SANDBOX_API_KEY=<exact same key as codesync-sandbox>`
+  - `SESSION_SECRET=<random 64-char hex string>`
 - **Runtime:** Docker ([sandbox-service/Dockerfile](sandbox-service/Dockerfile)).
 - **Egress Firewall / Network Isolation:** On Render or self-hosted Docker/Kubernetes, block outbound internet egress from the sandbox service/containers (`--network=none` in Docker mode, or VPC egress deny rules on the sandbox service) so untrusted user code cannot make outbound network requests or scan internal metadata endpoints (`169.254.169.254`).
 - **Resource Limits:** Enforce container CPU/memory/PID limits at the orchestrator level (see [docker-compose.yml](docker-compose.yml) for reference flags).
