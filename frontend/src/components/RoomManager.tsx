@@ -12,8 +12,8 @@ import {
 } from 'lucide-react';
 
 interface RoomManagerProps {
-  onCreateRoom: () => Promise<string | null>;
-  onJoinRoom: (roomId: string, userName: string) => void;
+  onCreateRoom: (passcode?: string) => Promise<string | null>;
+  onJoinRoom: (roomId: string, userName: string, passcode?: string) => void;
   isLoading: boolean;
   errorMessage?: string | null;
   onClearError?: () => void;
@@ -140,20 +140,21 @@ const RoomManager: React.FC<RoomManagerProps> = ({
   const [mode, setMode] = useState<'home' | 'join' | 'create'>('home');
   const [roomId, setRoomId] = useState('');
   const [userName, setUserName] = useState('');
+  const [passcode, setPasscode] = useState('');
   const [newRoomId, setNewRoomId] = useState('');
   const [copied, setCopied] = useState(false);
 
   const handleJoinRoom = () => {
     if (roomId.trim() && userName.trim()) {
       onClearError?.();
-      onJoinRoom(roomId.trim(), userName.trim());
+      onJoinRoom(roomId.trim(), userName.trim(), passcode.trim() || undefined);
     }
   };
 
   const handleCreateRoom = async () => {
     if (userName.trim()) {
       onClearError?.();
-      const createdId = await onCreateRoom();
+      const createdId = await onCreateRoom(passcode.trim() || undefined);
       if (createdId) {
         setNewRoomId(createdId);
         setMode('create');
@@ -170,7 +171,7 @@ const RoomManager: React.FC<RoomManagerProps> = ({
   const joinCreatedRoom = () => {
     if (newRoomId && userName.trim()) {
       onClearError?.();
-      onJoinRoom(newRoomId, userName.trim());
+      onJoinRoom(newRoomId, userName.trim(), passcode.trim() || undefined);
     }
   };
 
@@ -308,6 +309,7 @@ const RoomManager: React.FC<RoomManagerProps> = ({
                       <input
                         type="text"
                         value={userName}
+                        maxLength={32}
                         onChange={(e) => setUserName(e.target.value)}
                         placeholder="Enter your name"
                         className="w-full pl-12 pr-4 py-4 bg-gray-700/50 border border-gray-600/50 rounded-xl text-white placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-cyan-400/80 focus:border-cyan-400/50 transition-all duration-200 backdrop-blur-sm"
@@ -324,8 +326,28 @@ const RoomManager: React.FC<RoomManagerProps> = ({
                       <input
                         type="text"
                         value={roomId}
+                        maxLength={64}
                         onChange={(e) => setRoomId(e.target.value)}
                         placeholder="Enter room ID"
+                        className="w-full pl-12 pr-4 py-4 bg-gray-700/50 border border-gray-600/50 rounded-xl text-white placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-cyan-400/80 focus:border-cyan-400/50 transition-all duration-200 backdrop-blur-sm"
+                        onKeyDown={(e) => e.key === 'Enter' && handleJoinRoom()}
+                      />
+                    </div>
+                  </div>
+
+                  <div>
+                    <label className="block text-sm font-semibold text-gray-300 mb-3">
+                      Room Passcode <span className="text-gray-400 font-normal">(if required)</span>
+                    </label>
+                    <div className="relative">
+                      <Lock className="absolute left-4 top-1/2 transform -translate-y-1/2 w-5 h-5 text-gray-400" />
+                      <input
+                        type="password"
+                        value={passcode}
+                        maxLength={64}
+                        autoComplete="off"
+                        onChange={(e) => setPasscode(e.target.value)}
+                        placeholder="Optional room passcode"
                         className="w-full pl-12 pr-4 py-4 bg-gray-700/50 border border-gray-600/50 rounded-xl text-white placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-cyan-400/80 focus:border-cyan-400/50 transition-all duration-200 backdrop-blur-sm"
                         onKeyDown={(e) => e.key === 'Enter' && handleJoinRoom()}
                       />
@@ -418,8 +440,26 @@ const RoomManager: React.FC<RoomManagerProps> = ({
                     <input
                       type="text"
                       value={userName}
+                      maxLength={32}
                       onChange={(e) => setUserName(e.target.value)}
                       placeholder="Enter your name"
+                      className="w-full pl-12 pr-4 py-4 bg-gray-700/50 border border-gray-600/50 rounded-xl text-white placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-cyan-400/80 focus:border-cyan-400/50 transition-all duration-200 backdrop-blur-sm"
+                    />
+                  </div>
+                </div>
+                <div>
+                  <label className="block text-sm font-semibold text-gray-300 mb-3">
+                    Room Passcode <span className="text-gray-400 font-normal">(optional, 4-64 chars)</span>
+                  </label>
+                  <div className="relative">
+                    <Lock className="absolute left-4 top-1/2 transform -translate-y-1/2 w-5 h-5 text-gray-400" />
+                    <input
+                      type="password"
+                      value={passcode}
+                      maxLength={64}
+                      autoComplete="new-password"
+                      onChange={(e) => setPasscode(e.target.value)}
+                      placeholder="Set passcode for private room"
                       className="w-full pl-12 pr-4 py-4 bg-gray-700/50 border border-gray-600/50 rounded-xl text-white placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-cyan-400/80 focus:border-cyan-400/50 transition-all duration-200 backdrop-blur-sm"
                     />
                   </div>

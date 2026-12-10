@@ -116,6 +116,7 @@ const RoomChat: React.FC<RoomChatProps> = ({ messages, onSendMessage, currentUse
           type="text"
           value={text}
           onChange={(e) => setText(e.target.value)}
+          maxLength={1000}
           placeholder="Type a message..."
           className="flex-1 px-3 py-1.5 bg-gray-800 border border-gray-700 rounded-lg text-xs text-white placeholder-gray-500 focus:outline-none focus:border-blue-500 transition-colors"
         />

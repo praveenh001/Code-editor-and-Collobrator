@@ -302,10 +302,10 @@ const LandingPage: React.FC = () => {
 
             {/* Right - Social Links */}
             <div className="flex items-center space-x-6">
-              <a href="https://github.com/praveenh001" className="text-gray-400 hover:text-white transition-colors">
+              <a href="https://github.com/praveenh001" target="_blank" rel="noopener noreferrer" className="text-gray-400 hover:text-white transition-colors">
                 <Github className="w-5 h-5" />
               </a>
-              <a href="https://www.linkedin.com/in/praveenhgmit/" className="text-gray-400 hover:text-white transition-colors">
+              <a href="https://www.linkedin.com/in/praveenhgmit/" target="_blank" rel="noopener noreferrer" className="text-gray-400 hover:text-white transition-colors">
                 <Linkedin className="w-5 h-5" />
               </a>
             </div>

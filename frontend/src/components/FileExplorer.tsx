@@ -186,6 +186,7 @@ const FileExplorer: React.FC<FileExplorerProps> = ({
               <input
                 type="text"
                 value={editItemName}
+                maxLength={100}
                 onChange={(e) => setEditItemName(e.target.value)}
                 onClick={(e) => e.stopPropagation()}
                 className="flex-1 px-1 text-xs bg-gray-800 border border-gray-600 rounded focus:outline-none focus:border-blue-500"
@@ -334,6 +335,7 @@ const FileExplorer: React.FC<FileExplorerProps> = ({
           <input
             type="text"
             value={newItemName}
+            maxLength={100}
             onChange={(e) => setNewItemName(e.target.value)}
             placeholder={`Enter ${showCreateInput.type} name...`}
             className="w-full px-2 py-1 text-xs bg-gray-700 border border-gray-600 rounded focus:outline-none focus:border-blue-500"

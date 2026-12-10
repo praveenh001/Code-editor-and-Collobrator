@@ -1,5 +1,6 @@
 import { useEffect, useState, useCallback } from 'react';
 import { io, Socket } from 'socket.io-client';
+import { api, getAccessToken } from '../utils/api';
 
 interface UseSocketReturn {
   socket: Socket | null;
@@ -7,7 +8,6 @@ interface UseSocketReturn {
   error: string | null;
 }
 
-// ⭐ Only this change: automatic local/prod URL selection
 const getServerUrl = () => {
   if (import.meta.env.VITE_SOCKET_URL) {
     return import.meta.env.VITE_SOCKET_URL;
@@ -24,46 +24,78 @@ const useSocket = (serverUrl: string = getServerUrl()): UseSocketReturn => {
   const [isConnected, setIsConnected] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const connect = useCallback(() => {
+  const connect = useCallback(async () => {
     try {
+      await api.ensureSession();
+
       const newSocket = io(serverUrl, {
-        transports: ['websocket', 'polling'], // ⭐ Keep same
-        timeout: 20000,
-        autoConnect: true
+        transports: ['websocket', 'polling'],
+        withCredentials: true,
+        auth: (cb) => {
+          cb({ token: getAccessToken() });
+        },
+        timeout: 45000,
+        reconnectionAttempts: 5,
+        autoConnect: true,
       });
 
       newSocket.on('connect', () => {
-        console.log('Connected to server');
         setIsConnected(true);
         setError(null);
       });
 
-      newSocket.on('disconnect', (reason) => {
-        console.log('Disconnected from server:', reason);
+      newSocket.on('disconnect', () => {
         setIsConnected(false);
       });
 
-      newSocket.on('connect_error', (error) => {
-        console.error('Connection error:', error);
+      newSocket.on('connect_error', async (err) => {
+        if (err?.message === 'Authentication required') {
+          const ok = await api.refreshSession();
+          if (ok) {
+            newSocket.connect();
+            return;
+          }
+          try {
+            await api.initSession();
+            newSocket.connect();
+            return;
+          } catch {
+            // fall through to error state
+          }
+        }
+        if (!newSocket.active) {
+          setError('Failed to connect to server');
+        }
+      });
+
+      newSocket.io.on('reconnect_failed', () => {
         setError('Failed to connect to server');
       });
 
       setSocket(newSocket);
-
       return newSocket;
-    } catch (err) {
+    } catch {
       setError('Failed to initialize socket connection');
-      console.error('Socket initialization error:', err);
       return null;
     }
   }, [serverUrl]);
 
   useEffect(() => {
-    const socketInstance = connect();
+    let active = true;
+    let instance: Socket | null = null;
+
+    connect().then((sock) => {
+      if (!active) {
+        sock?.disconnect();
+        return;
+      }
+      instance = sock;
+    });
 
     return () => {
-      if (socketInstance) {
-        socketInstance.disconnect();
+      active = false;
+      if (instance) {
+        instance.disconnect();
       }
     };
   }, [connect]);

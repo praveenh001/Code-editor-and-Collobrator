@@ -19,10 +19,14 @@ import {
   createFolder,
   flattenFileSystem,
   getLanguageFromFileName,
+  isSafeClientPath,
+  isSafePathSegment,
 } from "./utils/fileSystem";
 import RoomChat, { ChatMessage } from "./components/RoomChat";
 import ApprovalPanel from "./components/ApprovalPanel";
-import { Lock, GitPullRequest, Send, Undo2, UserPlus, Check, X, Loader } from "lucide-react";
+import { Lock, GitPullRequest, Send, Undo2, UserPlus, Check, X, Loader, Trash2 } from "lucide-react";
+
+const ALLOWED_THEMES = new Set(["vs-dark", "light", "hc-black"]);
 
 // Host/member tokens prove identity on reconnect (stored per room in sessionStorage).
 const hostTokenKey = (roomId: string) => `codesync-host-token-${roomId}`;
@@ -271,11 +275,14 @@ const MainAppContent = () => {
     });
 
     socket.on("files-sync", (syncedFiles: { [key: string]: FileSystemItem }) => {
+      if (!syncedFiles || typeof syncedFiles !== "object") return;
       const hierarchical: { [key: string]: FileSystemItem } = {};
-      const entries = Object.entries(syncedFiles).sort(([, a], [, b]) => {
-        if (a.type === b.type) return 0;
-        return a.type === "folder" ? -1 : 1;
-      });
+      const entries = Object.entries(syncedFiles)
+        .filter(([path]) => isSafeClientPath(path))
+        .sort(([, a], [, b]) => {
+          if (a.type === b.type) return 0;
+          return a.type === "folder" ? -1 : 1;
+        });
 
       entries.forEach(([path, item]) => {
         const parts = path.split("/");
@@ -283,7 +290,10 @@ const MainAppContent = () => {
 
         for (let i = 0; i < parts.length - 1; i++) {
           const part = parts[i];
-          const existing = current[part];
+          if (!isSafePathSegment(part)) return;
+          const existing = Object.prototype.hasOwnProperty.call(current, part)
+            ? current[part]
+            : undefined;
           if (!existing || existing.type !== "folder") {
             current[part] = createFolder(part);
           }
@@ -291,8 +301,11 @@ const MainAppContent = () => {
         }
 
         const baseName = parts[parts.length - 1];
+        if (!isSafePathSegment(baseName)) return;
         if (item.type === "folder") {
-          const existing = current[baseName];
+          const existing = Object.prototype.hasOwnProperty.call(current, baseName)
+            ? current[baseName]
+            : undefined;
           current[baseName] =
             existing && existing.type === "folder"
               ? { ...item, name: baseName, children: existing.children }
@@ -397,7 +410,6 @@ const MainAppContent = () => {
     });
 
     socket.on("error", ({ message }: { message: string }) => {
-      console.error("Socket error:", message);
       setIsLoading(false);
       setTerminalOutput((p) => [...p, `❌ Error: ${message}`]);
       notify(message);
@@ -422,8 +434,7 @@ const MainAppContent = () => {
       }
     });
 
-    socket.on("kicked", ({ message }) => {
-      alert(message);
+    const resetRoomState = (errMsg?: string) => {
       const activeRoom = roomIdRef.current;
       sessionStorage.removeItem("codesync-room");
       sessionStorage.removeItem("codesync-user");
@@ -439,7 +450,6 @@ const MainAppContent = () => {
       setUsers([]);
       setFileSystem({});
       setCurrentFile(null);
-      setTerminalOutput(["❌ You were kicked from the room by the host."]);
       setRemoteCursors({});
       setChatMessages([]);
       setDrafts({});
@@ -450,7 +460,19 @@ const MainAppContent = () => {
       setShowJoinRequests(false);
       setShowReview(false);
       setRequireApproval(false);
-      navigate("/");
+      if (errMsg) setRoomError(errMsg);
+    };
+
+    socket.on("kicked", ({ message }: { message?: string }) => {
+      resetRoomState(message || "You were kicked from the room by the host.");
+      setTerminalOutput(["❌ You were kicked from the room by the host."]);
+      navigate("/room");
+    });
+
+    socket.on("room-deleted", ({ message }: { message?: string }) => {
+      resetRoomState(message || "This room was deleted by the host.");
+      setTerminalOutput(["🗑 This room was deleted by the host."]);
+      navigate("/room");
     });
 
     socket.on("cursor-update", ({ userId, userName, position, fileName }) => {
@@ -769,15 +791,17 @@ const MainAppContent = () => {
   };
 
   // --- Room actions ---
-  const createRoom = useCallback(async (): Promise<string | null> => {
+  const createRoom = useCallback(async (passcode?: string): Promise<string | null> => {
     setIsLoading(true);
     setRoomError(null);
     try {
-      const data = await api.createRoom();
+      const data = await api.createRoom(passcode);
+      if (data.roomId && data.hostToken) {
+        sessionStorage.setItem(hostTokenKey(data.roomId), data.hostToken);
+      }
       return data.roomId || null;
     } catch (err) {
       const message = err instanceof Error ? err.message : "Failed to create room";
-      console.error("Failed to create room:", err);
       setRoomError(message);
       return null;
     } finally {
@@ -786,7 +810,7 @@ const MainAppContent = () => {
   }, []);
 
   const joinRoom = useCallback(
-    async (rId: string, uName: string) => {
+    async (rId: string, uName: string, passcode?: string) => {
       if (!socket) {
         setRoomError("Not connected to server yet. Please try again.");
         return;
@@ -806,12 +830,12 @@ const MainAppContent = () => {
         socket.emit("join-room", {
           roomId: rId,
           userName: uName,
+          ...(passcode ? { passcode } : {}),
           hostToken: getHostToken(rId),
           memberToken: getMemberToken(rId),
         });
       } catch (err) {
         const message = err instanceof Error ? err.message : "Failed to join room";
-        console.error("Join room error:", err);
         setRoomError(message);
         setIsLoading(false);
       }
@@ -961,16 +985,26 @@ const MainAppContent = () => {
       setTerminalOutput((p) => [...p, `> Executing ${language} code...`]);
 
       try {
-        const result = await api.executeCode(code, language, roomId, socket?.id);
+        const result = await api.executeCode(code, language, roomId);
         setTerminalOutput((p) => [...p, result.output]);
       } catch (e) {
-        setTerminalOutput((p) => [...p, `❌ Execution failed: ${String(e)}`]);
+        setTerminalOutput((p) => [...p, `❌ Execution failed: ${e instanceof Error ? e.message : String(e)}`]);
       } finally {
         setIsExecuting(false);
       }
     },
-    [roomId, socket]
+    [roomId]
   );
+
+  const handleDeleteRoom = useCallback(async () => {
+    if (!roomId || !isHost) return;
+    if (!confirm("Delete this room permanently for all participants?")) return;
+    try {
+      await api.deleteRoom(roomId);
+    } catch (e) {
+      notify(e instanceof Error ? e.message : "Failed to delete room");
+    }
+  }, [roomId, isHost, notify]);
 
   // --- If socket error ---
   if (error) {
@@ -1147,7 +1181,10 @@ const MainAppContent = () => {
 
           <select
             value={theme}
-            onChange={(e) => setTheme(e.target.value)}
+            onChange={(e) => {
+              const next = e.target.value;
+              if (ALLOWED_THEMES.has(next)) setTheme(next);
+            }}
             className="px-2 py-1 text-xs bg-gray-100 border border-gray-300 rounded text-gray-700 focus:outline-none focus:ring-1 focus:ring-blue-500 cursor-pointer"
             title="Select editor theme"
           >
@@ -1155,6 +1192,17 @@ const MainAppContent = () => {
             <option value="light">Light</option>
             <option value="hc-black">High Contrast</option>
           </select>
+
+          {isHost && (
+            <button
+              onClick={handleDeleteRoom}
+              className="px-2.5 py-1 bg-gray-700 hover:bg-red-700 text-white text-sm rounded transition-colors flex items-center gap-1"
+              title="Delete room permanently"
+            >
+              <Trash2 className="w-3.5 h-3.5" />
+              Delete Room
+            </button>
+          )}
 
           <button
             onClick={leaveRoom}

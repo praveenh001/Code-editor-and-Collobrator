@@ -36,6 +36,11 @@ const escapeCssContent = (value: string): string =>
     .replace(/</g, '\\3c ')
     .replace(/[\r\n]/g, ' ');
 
+const escapeMarkdown = (value: string): string =>
+  value.replace(/[\\`*_{}[\]()#+\-.!~|<>]/g, '\\$&');
+
+const ALLOWED_THEMES = new Set(['vs-dark', 'light', 'hc-black']);
+
 interface CodeEditorProps {
   fileName: string;
   content: string;
@@ -113,15 +118,21 @@ const CodeEditor: React.FC<CodeEditorProps> = ({
       if (!model) return;
 
       const lineCount = model.getLineCount();
-      const maxLine = Math.max(1, Math.min(lineNumber, lineCount));
-      const maxCol = Math.max(1, Math.min(column, model.getLineMaxColumn(maxLine)));
+      const rawLine = Number.isFinite(lineNumber) ? lineNumber : 1;
+      const rawCol = Number.isFinite(column) ? column : 1;
+      const maxLine = Math.max(1, Math.min(rawLine, lineCount));
+      const maxCol = Math.max(1, Math.min(rawCol, model.getLineMaxColumn(maxLine)));
 
       const newDecs = editor.deltaDecorations(prevDecs, [
         {
           range: new monaco.Range(maxLine, maxCol, maxLine, maxCol),
           options: {
             beforeContentClassName: `remote-cursor remote-cursor-${userId.replace(/[^a-zA-Z0-9-_]/g, '')}`,
-            hoverMessage: { value: `${cursor.userName} is here` }
+            hoverMessage: {
+              value: `${escapeMarkdown(cursor.userName)} is here`,
+              isTrusted: false,
+              supportHtml: false,
+            }
           }
         }
       ]);
@@ -188,7 +199,7 @@ const CodeEditor: React.FC<CodeEditorProps> = ({
         height="100%"
         language={language || getLanguageFromFileName(fileName)}
         value={content}
-        theme={theme}
+        theme={ALLOWED_THEMES.has(theme) ? theme : 'vs-dark'}
         onChange={handleEditorChange}
         onMount={handleEditorDidMount}
         options={{

@@ -1,6 +1,34 @@
 import { FileSystemItem, FileItem, FolderItem } from '../types';
 import JSZip from 'jszip';
 
+const RESERVED_KEYS = new Set([
+  '__proto__',
+  'constructor',
+  'prototype',
+  'tostring',
+  'valueof',
+  'hasownproperty',
+]);
+
+export const isSafePathSegment = (segment: string): boolean => {
+  if (!segment || segment === '.' || segment === '..') return false;
+  if (RESERVED_KEYS.has(segment.toLowerCase())) return false;
+  // eslint-disable-next-line no-control-regex
+  if (/[\x00-\x1f\x7f\\:<>"|?*]/u.test(segment)) return false;
+  return true;
+};
+
+export const isSafeClientPath = (path: string): boolean => {
+  if (!path || path.startsWith('/') || path.endsWith('/')) return false;
+  return path.split('/').every(isSafePathSegment);
+};
+
+export const sanitizeDownloadName = (name: string): string => {
+  const base = name.split('/').pop() || 'download';
+  const cleaned = base.replace(/[^a-zA-Z0-9._-]/g, '_');
+  return cleaned && cleaned !== '.' && cleaned !== '..' ? cleaned : 'download';
+};
+
 export const createFile = (name: string, content: string = ''): FileItem => ({
   name,
   content,
@@ -59,6 +87,7 @@ export const flattenFileSystem = (items: { [key: string]: FileSystemItem }, pref
   const result: { [key: string]: FileItem } = {};
   
   Object.entries(items).forEach(([key, item]) => {
+    if (!isSafePathSegment(key)) return;
     const fullPath = prefix ? `${prefix}/${key}` : key;
     
     if (item.type === 'file') {
@@ -72,12 +101,15 @@ export const flattenFileSystem = (items: { [key: string]: FileSystemItem }, pref
 };
 
 export const findItemByPath = (items: { [key: string]: FileSystemItem }, path: string): FileSystemItem | null => {
+  if (!isSafeClientPath(path)) return null;
   const parts = path.split('/').filter(Boolean);
   let currentMap: { [key: string]: FileSystemItem } = items;
   let found: FileSystemItem | null = null;
 
   for (let i = 0; i < parts.length; i++) {
-    const item: FileSystemItem | undefined = currentMap[parts[i]];
+    const item: FileSystemItem | undefined = Object.prototype.hasOwnProperty.call(currentMap, parts[i])
+      ? currentMap[parts[i]]
+      : undefined;
     if (!item) return null;
     if (i === parts.length - 1) {
       found = item;
@@ -96,7 +128,7 @@ export const downloadFile = (fileName: string, content: string) => {
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
   a.href = url;
-  a.download = fileName;
+  a.download = sanitizeDownloadName(fileName);
   document.body.appendChild(a);
   a.click();
   document.body.removeChild(a);
@@ -108,6 +140,7 @@ export const downloadFolder = (folderName: string, items: { [key: string]: FileS
   
   const addToZip = (entries: { [key: string]: FileSystemItem }, folder: JSZip) => {
     Object.entries(entries).forEach(([name, item]) => {
+      if (!isSafePathSegment(name)) return;
       if (item.type === 'file') {
         folder.file(name, item.content);
       } else if (item.type === 'folder') {
@@ -125,7 +158,7 @@ export const downloadFolder = (folderName: string, items: { [key: string]: FileS
     const url = URL.createObjectURL(content);
     const a = document.createElement('a');
     a.href = url;
-    a.download = `${folderName}.zip`;
+    a.download = `${sanitizeDownloadName(folderName)}.zip`;
     document.body.appendChild(a);
     a.click();
     document.body.removeChild(a);

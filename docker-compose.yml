@@ -1,0 +1,48 @@
+services:
+  sandbox:
+    build:
+      context: ./sandbox-service
+    environment:
+      NODE_ENV: production
+      PORT: 4001
+      SANDBOX_API_KEY: ${SANDBOX_API_KEY:?Set SANDBOX_API_KEY (>= 32 chars)}
+    read_only: false
+    tmpfs:
+      - /tmp/codesync-runner:rw,exec,nosuid,nodev,size=128m
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    pids_limit: 128
+    mem_limit: 512m
+    cpus: 1.0
+    networks:
+      - sandbox-internal
+
+  backend:
+    build:
+      context: ./backend
+    ports:
+      - "3001:3001"
+    environment:
+      NODE_ENV: production
+      PORT: 3001
+      CLIENT_URL: http://localhost:5173
+      SESSION_SECRET: ${SESSION_SECRET:?Set SESSION_SECRET (>= 32 chars)}
+      EXECUTION_MODE: remote
+      SANDBOX_SERVICE_URL: http://sandbox:4001
+      SANDBOX_API_KEY: ${SANDBOX_API_KEY:?Set SANDBOX_API_KEY (>= 32 chars)}
+      STORAGE_MODE: sqlite
+      DB_PATH: /app/data/codesync.sqlite
+      ALLOW_INSECURE_HTTP: "true"
+    depends_on:
+      - sandbox
+    networks:
+      - sandbox-internal
+      - public-net
+
+networks:
+  sandbox-internal:
+    internal: true
+  public-net:
+    driver: bridge

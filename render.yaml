@@ -1,0 +1,76 @@
+services:
+  - type: web
+    name: codesync-backend
+    runtime: node
+    rootDir: backend
+    buildCommand: npm ci --omit=dev
+    startCommand: npm start
+    healthCheckPath: /api/health
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: EXECUTION_MODE
+        value: remote
+      - key: STORAGE_MODE
+        value: sqlite
+      - key: DB_PATH
+        value: /var/data/codesync.sqlite
+      - key: TRUST_PROXY
+        value: "1"
+      - key: ALLOW_INSECURE_HTTP
+        value: "false"
+      - key: CLIENT_URL
+        value: https://codesync-1-0.onrender.com
+      - key: SESSION_SECRET
+        generateValue: true
+      - key: DATA_ENCRYPTION_KEY
+        generateValue: true
+      - key: SANDBOX_API_KEY
+        fromService:
+          type: pserv
+          name: codesync-sandbox
+          envVarKey: SANDBOX_API_KEY
+      - key: SANDBOX_SERVICE_URL
+        fromService:
+          type: pserv
+          name: codesync-sandbox
+          property: hostport
+
+  - type: pserv
+    name: codesync-sandbox
+    runtime: docker
+    rootDir: sandbox-service
+    dockerfilePath: ./Dockerfile
+    healthCheckPath: /health
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: SANDBOX_API_KEY
+        generateValue: true
+
+  - type: web
+    name: codesync-frontend
+    runtime: static
+    rootDir: frontend
+    buildCommand: npm ci && npm run build
+    staticPublishPath: dist
+    routes:
+      - type: rewrite
+        source: /*
+        destination: /index.html
+    headers:
+      - path: /*
+        name: X-Frame-Options
+        value: DENY
+      - path: /*
+        name: X-Content-Type-Options
+        value: nosniff
+      - path: /*
+        name: Referrer-Policy
+        value: strict-origin-when-cross-origin
+      - path: /*
+        name: Permissions-Policy
+        value: camera=(), microphone=(), geolocation=()
+      - path: /*
+        name: Strict-Transport-Security
+        value: max-age=31536000; includeSubDomains; preload
